@@ -18,6 +18,7 @@ def tg(msg):
  if not TG_TOKEN or not TG_CHAT: return
  try: urllib.request.urlopen(urllib.request.Request("https://tg-jarvis"+d+"bordenis926"+d+"workers"+d+"dev/bot"+TG_TOKEN+"/sendMessage?chat_id="+TG_CHAT+amp+"text="+urllib.parse.quote(msg),headers={"User-Agent":"Mozilla/5.0"}),timeout=6)
  except Exception: pass
+TRIED={}; SHOTS=0
 CACHE={u:find_best_pair(u) for u in hot[:18]}
 acc=w.eth.account.from_key(PK) if not DRY_RUN else None
 liq=w.eth.contract(address=Web3.to_checksum_address(CONTRACT),abi=json.load(open("FlashLiquidator.json"))["abi"]) if not DRY_RUN else None
@@ -33,7 +34,8 @@ while True:
   res=sorted([(u,int.from_bytes(r[1][32:64],"big")/1e8,int.from_bytes(r[1][160:192],"big")/1e18) for u,r in zip(hot,out) if r[0]],key=lambda x:x[2])
   print(time.strftime("%H:%M:%S"),mode,"Top:",res[0][0][:10],"Debt:",round(res[0][1]),"HF:",round(res[0][2],5),"Ping:",round((time.time()-t0)*1000),"ms",flush=True)
   for u,debt,hf in res:
-   if hf<1.0:
+   if hf<1.0 and time.time()-TRIED.get(u,0)>60 and SHOTS<25:
+    TRIED[u]=time.time(); SHOTS+=1
     pair=CACHE.get(u) or find_best_pair(u)
     if not DRY_RUN and pair:
      tx=liq.functions.liquidate(pair[0],pair[1],u,pair[2],pair[3],10000).build_transaction({"from":acc.address,"nonce":nonce,"gas":950000,"gasPrice":int(w.eth.gas_price*1.5),"chainId":42161})
