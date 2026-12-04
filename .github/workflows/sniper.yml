@@ -1,0 +1,25 @@
+name: SNIPER
+on:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 */5 * * *"
+concurrency:
+  group: sniper-live
+  cancel-in-progress: true
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install web3 requests
+      - env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+          PK: ${{ secrets.PK }}
+          CONTRACT: ${{ secrets.CONTRACT }}
+        run: python -u liquidator_bot.py
