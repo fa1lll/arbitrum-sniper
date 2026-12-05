@@ -6,16 +6,19 @@ CONTRACT=os.environ.get("CONTRACT","")
 TG_TOKEN=os.environ.get("TG_TOKEN","")
 TG_CHAT=os.environ.get("TG_CHAT","")
 DRY_RUN=not bool(PK and CONTRACT)
-d=chr(46);amp=chr(38);sess=requests.Session();seq_sess=requests.Session()
-RPC="https://arb1"+d+"arbitrum"+d+"io/rpc"
+d=chr(46);amp=chr(38);sess=requests.Session();fast_sess=requests.Session();seq_sess=requests.Session()
+PUB="https://arb1"+d+"arbitrum"+d+"io/rpc"
+FAST=os.environ.get("RPC_URL") or PUB
 SEQ="https://arb1-sequencer"+d+"arbitrum"+d+"io/rpc"
-w=Web3(Web3.HTTPProvider(RPC))
+w=Web3(Web3.HTTPProvider(FAST))
 POOL="0x794a61358D6845594F94dc1DB02A252b5b4814aD"
 MC3="0xcA11bde05977b3631167028862bE2a173976CA11"
 BORROW="0xb3d084820fb1a9decffb176436bd02558d15fac9b0ddfed8c465bc7359d7dce0"
 hot=[u for u,_,_ in json.load(open("hot_targets.json"))]
-p=w.eth.contract(address=POOL,abi=[{"inputs":[{"name":"u","type":"address"}],"name":"getUserAccountData","outputs":[{"type":"uint256"},{"type":"uint256"},{"type":"uint256"},{"type":"uint256"},{"type":"uint256"},{"type":"uint256"}],"stateMutability":"view","type":"function"}])
-m=w.eth.contract(address=MC3,abi=[{"inputs":[{"components":[{"name":"target","type":"address"},{"name":"allowFailure","type":"bool"},{"name":"callData","type":"bytes"}],"name":"calls","type":"tuple[]"}],"name":"aggregate3","outputs":[{"components":[{"name":"success","type":"bool"},{"name":"returnData","type":"bytes"}],"name":"returnData","type":"tuple[]"}],"stateMutability":"view","type":"function"}])
+p_abi=[dict(inputs=[dict(name="u",type="address")],name="getUserAccountData",outputs=[dict(type="uint256")]*6,stateMutability="view",type="function")]
+m_abi=[dict(inputs=[dict(components=[dict(name="target",type="address"),dict(name="allowFailure",type="bool"),dict(name="callData",type="bytes")],name="calls",type="tuple[]")],name="aggregate3",outputs=[dict(components=[dict(name="success",type="bool"),dict(name="returnData",type="bytes")],name="returnData",type="tuple[]")],stateMutability="view",type="function")]
+p=w.eth.contract(address=POOL,abi=p_abi)
+m=w.eth.contract(address=MC3,abi=m_abi)
 def tg(msg):
  if not TG_TOKEN or not TG_CHAT: return
  try: urllib.request.urlopen(urllib.request.Request("https://tg-jarvis"+d+"bordenis926"+d+"workers"+d+"dev/bot"+TG_TOKEN+"/sendMessage?chat_id="+TG_CHAT+amp+"text="+urllib.parse.quote(msg),headers={"User-Agent":"Mozilla/5.0"}),timeout=6)
@@ -24,7 +27,7 @@ def refresh_targets():
  global hot,CACHE
  try:
   b=w.eth.block_number
-  logs=w.eth.get_logs({"fromBlock":b-200000,"toBlock":b,"address":POOL,"topics":[BORROW]})
+  logs=w.eth.get_logs(dict(fromBlock=b-200000,toBlock=b,address=POOL,topics=[BORROW]))
   cand=list(set(hot+[Web3.to_checksum_address("0x"+l["topics"][2].hex()[-40:]) for l in logs]))
   fresh=[]
   for k in range(0,len(cand),400):
@@ -46,23 +49,26 @@ NONCE=w.eth.get_transaction_count(acc.address) if acc else 0
 GAS_PX=w.eth.gas_price
 liq=w.eth.contract(address=Web3.to_checksum_address(CONTRACT),abi=json.load(open("FlashLiquidator.json"))["abi"]) if CONTRACT else None
 bal=round(w.eth.get_balance(acc.address)/1e18,5) if acc else 0
-pings=[]
+rp=[]; sp=[]
 for _ in range(3):
  t0=time.time()
- try: seq_sess.post(SEQ,json={"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":1},timeout=3); pings.append(round((time.time()-t0)*1000))
+ try: fast_sess.post(FAST,json=dict(jsonrpc="2.0",method="eth_blockNumber",params=[],id=1),timeout=3); rp.append(round((time.time()-t0)*1000))
  except Exception: pass
-ping=min(pings) if pings else 999
-tg(f"[LIVE-SNIPER V3] FreeSim + HotSeq + SmartGas! SeqPing: {ping}ms - Targets: {len(hot)} - Cached: {sum(1 for v in CACHE.values() if v)} - Gas: {bal} ETH")
+ t0=time.time()
+ try: seq_sess.post(SEQ,json=dict(jsonrpc="2.0",method="eth_chainId",params=[],id=1),timeout=3); sp.append(round((time.time()-t0)*1000))
+ except Exception: pass
+r_ping=min(rp) if rp else 999; s_ping=min(sp) if sp else 999
+tg(f"[LIVE-SNIPER V3 HYBRID] 0.12s Scan + Alchemy({r_ping}ms) + Seq({s_ping}ms)! Targets: {len(hot)} - Cached: {sum(1 for v in CACHE.values() if v)} - Gas: {bal} ETH")
 while True:
  try:
   now=time.time()
   if now-LAST_GAS>10: GAS_PX=w.eth.gas_price; LAST_GAS=now
   if now-LAST_PING>20:
-   try: seq_sess.post(SEQ,json={"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":1},timeout=2)
+   try: seq_sess.post(SEQ,json=dict(jsonrpc="2.0",method="eth_chainId",params=[],id=1),timeout=2)
    except Exception: pass
    LAST_PING=now
   if now-LAST_REF>7200: refresh_targets(); LAST_REF=now
-  raw=bytes.fromhex(sess.post(RPC,json={"jsonrpc":"2.0","method":"eth_call","params":[{"to":MC3,"data":m.encode_abi("aggregate3",[[(POOL,True,p.encode_abi("getUserAccountData",[u])) for u in hot]])},"latest"],"id":1},timeout=5).json()["result"][2:])
+  raw=bytes.fromhex(sess.post(PUB,json=dict(jsonrpc="2.0",method="eth_call",params=[dict(to=MC3,data=m.encode_abi("aggregate3",[[(POOL,True,p.encode_abi("getUserAccountData",[u])) for u in hot]])),"latest"],id=1),timeout=5).json()["result"][2:])
   out=w.codec.decode(["(bool,bytes)[]"],raw)[0]
   for u,r in zip(hot,out):
    if r[0] and len(r[1])>=192:
@@ -73,16 +79,17 @@ while True:
      pair=CACHE.get(u) or find_best_pair(u)
      if not DRY_RUN and acc and liq and pair:
       call_data=liq.encode_abi("liquidate",[pair[0],pair[1],u,pair[2],pair[3],10000])
-      sim=sess.post(RPC,json={"jsonrpc":"2.0","method":"eth_call","params":[{"from":acc.address,"to":liq.address,"data":call_data},"latest"],"id":1},timeout=3).json()
+      sim_p=dict(to=liq.address,data=call_data); sim_p["from"]=acc.address
+      sim=fast_sess.post(FAST,json=dict(jsonrpc="2.0",method="eth_call",params=[sim_p,"latest"],id=1),timeout=3).json()
       if "error" in sim:
        CACHE[u]=find_best_pair(u); continue
       SHOTS+=1
-      tx={"from":acc.address,"to":liq.address,"data":call_data,"nonce":NONCE,"gas":550000,"gasPrice":GAS_PX,"chainId":42161}
+      tx=dict(to=liq.address,data=call_data,nonce=NONCE,gas=550000,gasPrice=GAS_PX,chainId=42161); tx["from"]=acc.address
       raw_tx="0x"+w.eth.account.sign_transaction(tx,PK).raw_transaction.hex()
-      res_tx=seq_sess.post(SEQ,json={"jsonrpc":"2.0","method":"eth_sendRawTransaction","params":[raw_tx],"id":1},timeout=4).json()
+      res_tx=seq_sess.post(SEQ,json=dict(jsonrpc="2.0",method="eth_sendRawTransaction",params=[raw_tx],id=1),timeout=4).json()
       if "result" in res_tx: NONCE+=1
       else: NONCE=w.eth.get_transaction_count(acc.address)
       tx_h=res_tx.get("result",str(res_tx))
       tg(f"[LIVE SHOT V3!] {u} HF={hf:.5f} TX={tx_h}")
  except Exception: time.sleep(0.5)
- time.sleep(0.1)
+ time.sleep(0.12)

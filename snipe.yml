@@ -1,0 +1,26 @@
+name: SNIPER
+on:
+  schedule:
+    - cron: "0 */5 * * *"
+  workflow_dispatch:
+  push:
+concurrency:
+  group: arb-sniper
+  cancel-in-progress: true
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 310
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install web3 requests
+      - env:
+          PK: ${{ secrets.PK }}
+          CONTRACT: ${{ secrets.CONTRACT }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+          RPC_URL: ${{ secrets.RPC_URL }}
+        run: python -u liquidator_bot.py
