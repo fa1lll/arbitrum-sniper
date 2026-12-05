@@ -46,7 +46,7 @@ TRIED={}; SHOTS=0; LAST_REF=time.time(); LAST_GAS=0; LAST_PING=0
 CACHE={u:find_best_pair(u) for u in hot[:18]}
 acc=w.eth.account.from_key(PK) if PK else None
 NONCE=w.eth.get_transaction_count(acc.address) if acc else 0
-GAS_PX=w.eth.gas_price
+GAS_PX=int(w.eth.gas_price*1.35)
 liq=w.eth.contract(address=Web3.to_checksum_address(CONTRACT),abi=json.load(open("FlashLiquidator.json"))["abi"]) if CONTRACT else None
 bal=round(w.eth.get_balance(acc.address)/1e18,5) if acc else 0
 rp=[]; sp=[]
@@ -58,11 +58,11 @@ for _ in range(3):
  try: seq_sess.post(SEQ,json=dict(jsonrpc="2.0",method="eth_chainId",params=[],id=1),timeout=3); sp.append(round((time.time()-t0)*1000))
  except Exception: pass
 r_ping=min(rp) if rp else 999; s_ping=min(sp) if sp else 999
-tg(f"[LIVE-SNIPER V3 HYBRID] 0.12s Scan + Alchemy({r_ping}ms) + Seq({s_ping}ms)! Targets: {len(hot)} - Cached: {sum(1 for v in CACHE.values() if v)} - Gas: {bal} ETH")
+tg(f"[LIVE-SNIPER V3.1] 1.35x Gas + Cap 0.6Gwei + FreeSim! Alchemy({r_ping}ms) + Seq({s_ping}ms) - Gas: {bal} ETH")
 while True:
  try:
   now=time.time()
-  if now-LAST_GAS>10: GAS_PX=w.eth.gas_price; LAST_GAS=now
+  if now-LAST_GAS>3: GAS_PX=int(w.eth.gas_price*1.35); LAST_GAS=now
   if now-LAST_PING>20:
    try: seq_sess.post(SEQ,json=dict(jsonrpc="2.0",method="eth_chainId",params=[],id=1),timeout=2)
    except Exception: pass
@@ -75,7 +75,7 @@ while True:
     hf=int.from_bytes(r[1][160:192],"big")/1e18
     if 0<hf<1.0 and now-TRIED.get(u,0)>60 and SHOTS<12:
      TRIED[u]=now
-     if GAS_PX>1500000000: continue
+     if GAS_PX>600000000: continue
      pair=CACHE.get(u) or find_best_pair(u)
      if not DRY_RUN and acc and liq and pair:
       call_data=liq.encode_abi("liquidate",[pair[0],pair[1],u,pair[2],pair[3],10000])
@@ -90,6 +90,6 @@ while True:
       if "result" in res_tx: NONCE+=1
       else: NONCE=w.eth.get_transaction_count(acc.address)
       tx_h=res_tx.get("result",str(res_tx))
-      tg(f"[LIVE SHOT V3!] {u} HF={hf:.5f} TX={tx_h}")
+      tg(f"[LIVE SHOT V3.1!] {u} HF={hf:.5f} TX={tx_h}")
  except Exception: time.sleep(0.5)
  time.sleep(0.12)
