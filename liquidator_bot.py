@@ -14,8 +14,8 @@ POOL="0x794a61358D6845594F94dc1DB02A252b5b4814aD"
 MC3="0xcA11bde05977b3631167028862bE2a173976CA11"
 BORROW="0xb3d084820fb1a9decffb176436bd02558d15fac9b0ddfed8c465bc7359d7dce0"
 hot=[u for u,_,_ in json.load(open("hot_targets.json"))]
-p=w.eth.contract(address=POOL,abi=[{"inputs":[{"name":"u","type":"address"}],"name":"getUserAccountData","outputs":[{"type":"uint256"}]*6,"stateMutability":"view","type":"function"}])
-m=w.eth.contract(address=MC3,abi=[{"inputs":[{"components":[{"name":"target","type":"address"},{"name":"allowFailure","type":"bool"},{"name":"callData","type":"bytes"}],"name":"calls","type":"tuple[]"}],"name":"aggregate3","outputs":[{"components":[{"name":"success","type":"bool"},{"name":"returnData","type":"bytes"}],"name":"returnData","tuple[]"}],"stateMutability":"view","type":"function"}])
+p=w.eth.contract(address=POOL,abi=[{"inputs":[{"name":"u","type":"address"}],"name":"getUserAccountData","outputs":[{"type":"uint256"},{"type":"uint256"},{"type":"uint256"},{"type":"uint256"},{"type":"uint256"},{"type":"uint256"}],"stateMutability":"view","type":"function"}])
+m=w.eth.contract(address=MC3,abi=[{"inputs":[{"components":[{"name":"target","type":"address"},{"name":"allowFailure","type":"bool"},{"name":"callData","type":"bytes"}],"name":"calls","type":"tuple[]"}],"name":"aggregate3","outputs":[{"components":[{"name":"success","type":"bool"},{"name":"returnData","type":"bytes"}],"name":"returnData","type":"tuple[]"}],"stateMutability":"view","type":"function"}])
 def tg(msg):
  if not TG_TOKEN or not TG_CHAT: return
  try: urllib.request.urlopen(urllib.request.Request("https://tg-jarvis"+d+"bordenis926"+d+"workers"+d+"dev/bot"+TG_TOKEN+"/sendMessage?chat_id="+TG_CHAT+amp+"text="+urllib.parse.quote(msg),headers={"User-Agent":"Mozilla/5.0"}),timeout=6)
